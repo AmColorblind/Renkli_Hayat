@@ -3,8 +3,8 @@ package com.renlihayat.app;
 import android.graphics.Color;
 
 /**
- * Renk etiketleri: Her ana renge sabit bir simge (şekil) ve numara atanır.
- * Renk körü kullanıcı rengi göremese bile şekil + numaradan rengi anlayabilir.
+ * Renk etiketleri: her ana renge sabit bir simge (şekil) ve numara atanır.
+ * Renk körü kullanıcı rengi ayırt edemese bile şekil + numaradan rengi anlar.
  *
  *  1 ▲ Kırmızı      2 ◆ Turuncu     3 ★ Sarı
  *  4 ● Yeşil        5 ⬢ Turkuaz     6 ■ Mavi
@@ -13,9 +13,7 @@ import android.graphics.Color;
 public final class ColorLabels {
 
     public static final int NONE = -1;
-
-    public static final int RED = 0, ORANGE = 1, YELLOW = 2, GREEN = 3, CYAN = 4,
-            BLUE = 5, PURPLE = 6, PINK = 7, BROWN = 8;
+    public static final int COUNT = 9;
 
     public enum Shape { TRIANGLE, DIAMOND, STAR, CIRCLE, HEXAGON, SQUARE, CROSS, HEART, TRIANGLE_DOWN }
 
@@ -24,43 +22,47 @@ public final class ColorLabels {
     };
 
     /** Kısa harf kodu (harf modunda gösterilir). */
-    public static final String[] CODES = {
-        "KR", "TR", "SR", "YŞ", "TK", "MV", "MR", "PM", "KH"
-    };
+    public static final String[] CODES = { "KR", "TR", "SR", "YŞ", "TK", "MV", "MR", "PM", "KH" };
 
     public static final Shape[] SHAPES = {
         Shape.TRIANGLE, Shape.DIAMOND, Shape.STAR, Shape.CIRCLE, Shape.HEXAGON,
         Shape.SQUARE, Shape.CROSS, Shape.HEART, Shape.TRIANGLE_DOWN
     };
 
-    public static final String[] SYMBOLS = { "▲", "◆", "★", "●", "⬢", "■", "✚", "♥", "▼" };
+    /** Anahtarda gösterilen örnek renkler. */
+    public static final int[] SAMPLES = {
+        0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF00ACC1,
+        0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFF6D4C41
+    };
 
     private ColorLabels() {}
 
-    public static int number(int label) { return label + 1; }
-
     /**
-     * RGB rengini 9 ana renkten birine sınıflandırır.
+     * Rengi 9 ana renkten birine sınıflandırır.
      * Gri/siyah/beyaz gibi renksiz tonlar için NONE döner (etiketlenmez).
      */
     public static int classify(int rgb) {
-        float[] hsv = new float[3];
-        Color.RGBToHSV(Color.red(rgb), Color.green(rgb), Color.blue(rgb), hsv);
-        float h = hsv[0], s = hsv[1], v = hsv[2];
+        int r = Color.red(rgb), g = Color.green(rgb), b = Color.blue(rgb);
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        float v = max / 255f;
+        float s = max == 0 ? 0 : (max - min) / (float) max;
+        if (v < 0.18f || s < 0.28f) return NONE;
 
-        if (v < 0.18f) return NONE;          // çok koyu → siyah
-        if (s < 0.28f) return NONE;          // renksiz → gri/beyaz
+        float d = max - min, h;
+        if (max == r)      h = ((g - b) / d) % 6f;
+        else if (max == g) h = (b - r) / d + 2f;
+        else               h = (r - g) / d + 4f;
+        h = (h * 60f + 360f) % 360f;
 
-        // Kahverengi: koyu turuncu/kırmızımsı tonlar
-        if (h >= 10 && h < 45 && v < 0.62f) return BROWN;
-
-        if (h < 12 || h >= 345) return RED;
-        if (h < 40)  return ORANGE;
-        if (h < 68)  return YELLOW;
-        if (h < 160) return GREEN;
-        if (h < 195) return CYAN;
-        if (h < 255) return BLUE;
-        if (h < 290) return PURPLE;
-        return PINK; // 290–345
+        if (h >= 10 && h < 45 && v < 0.62f) return 8; // kahverengi
+        if (h < 12 || h >= 345) return 0;  // kırmızı
+        if (h < 40)  return 1;             // turuncu
+        if (h < 68)  return 2;             // sarı
+        if (h < 160) return 3;             // yeşil
+        if (h < 195) return 4;             // turkuaz
+        if (h < 255) return 5;             // mavi
+        if (h < 290) return 6;             // mor
+        return 7;                          // pembe
     }
 }

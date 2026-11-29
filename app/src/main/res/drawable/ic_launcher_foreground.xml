@@ -1,37 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Gri yarım daire -->
-    <item
-        android:top="24dp"
-        android:bottom="48dp"
-        android:left="16dp"
-        android:right="16dp">
-        <shape android:shape="oval">
-            <stroke android:width="6dp" android:color="#888899"/>
-            <solid android:color="@android:color/transparent"/>
-        </shape>
-    </item>
-
-    <!-- Kırmızı nokta -->
-    <item android:top="56dp" android:bottom="20dp" android:left="18dp" android:right="62dp">
-        <shape android:shape="oval">
-            <solid android:color="#E53935"/>
-        </shape>
-    </item>
-
-    <!-- Yeşil nokta -->
-    <item android:top="56dp" android:bottom="20dp" android:left="40dp" android:right="40dp">
-        <shape android:shape="oval">
-            <solid android:color="#43A047"/>
-        </shape>
-    </item>
-
-    <!-- Mavi nokta -->
-    <item android:top="56dp" android:bottom="20dp" android:left="62dp" android:right="18dp">
-        <shape android:shape="oval">
-            <solid android:color="#1E88E5"/>
-        </shape>
-    </item>
-
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:strokeColor="#000000" android:strokeWidth="2.5"
+        android:pathData="M30,40h48a8,8 0,0 1,8 8v12a8,8 0,0 1,-8 8h-48a8,8 0,0 1,-8 -8v-12a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#000000" android:pathData="M36,61l7,-13l7,13z" />
+    <path android:fillColor="#000000" android:pathData="M54,54m-6.5,0a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0" />
+    <path android:fillColor="#000000" android:pathData="M66,48h12v12h-12z" />
+</vector>

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <gradient
-        android:startColor="#1a1a2e"
-        android:endColor="#0A0A0F"
-        android:angle="135"/>
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E53935" android:pathData="M0,0h36v54h-36z" />
+    <path android:fillColor="#FDD835" android:pathData="M36,0h36v54h-36z" />
+    <path android:fillColor="#43A047" android:pathData="M72,0h36v54h-36z" />
+    <path android:fillColor="#00ACC1" android:pathData="M0,54h36v54h-36z" />
+    <path android:fillColor="#1E88E5" android:pathData="M36,54h36v54h-36z" />
+    <path android:fillColor="#8E24AA" android:pathData="M72,54h36v54h-36z" />
+</vector>

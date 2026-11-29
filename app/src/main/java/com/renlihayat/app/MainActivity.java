@@ -1,269 +1,420 @@
 package com.renlihayat.app;
 
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.os.Bundle;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.view.Gravity;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.accessibilityservice.AccessibilityServiceInfo;
-import android.view.accessibility.AccessibilityManager;
+
+import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private SharedPreferences prefs;
-    private TextView tvStatus;
-    private Button btnToggle;
-    private RadioGroup rgType;
-    private SeekBar sbStrength;
-    private TextView tvStrength;
-    private Button btnLabels;
-    private TextView tvLabelStatus;
+    private static final int BG = 0xFF0A0A0F, CARD = 0xFF16161F, TEXT = 0xFFE8E8F0,
+            MUTED = 0xFF8A8AA0, ACCENT = 0xFF7C6AF7, OK = 0xFF6AF7A2, WARN = 0xFFF7A26A;
 
-    /** Anahtarda gösterilecek örnek renkler (ColorLabels sırasıyla). */
-    private static final int[] LEGEND_COLORS = {
-        0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF00ACC1,
-        0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFF6D4C41
-    };
+    private float dp;
+    private TextView stepAccessStatus, stepBatteryStatus, statusText;
+    private Button mainButton;
+    private final List<BadgeView> legendBadges = new ArrayList<>();
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        dp = getResources().getDisplayMetrics().density;
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
 
-        prefs = getSharedPreferences("renkli_hayat", MODE_PRIVATE);
-        tvStatus   = findViewById(R.id.tv_status);
-        btnToggle  = findViewById(R.id.btn_toggle);
-        rgType     = findViewById(R.id.rg_type);
-        sbStrength = findViewById(R.id.sb_strength);
-        tvStrength = findViewById(R.id.tv_strength);
-
-        loadSavedSettings();
-
-        findViewById(R.id.btn_accessibility).setOnClickListener(v ->
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        );
-
-        rgType.setOnCheckedChangeListener((group, checkedId) -> {
-            prefs.edit().putString("color_type", getTypeFromCheckedId(checkedId)).apply();
-            applyIfActive();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        LinearLayout root = vertical();
+        root.setPadding(px(18), px(18), px(18), px(32));
+        scroll.addView(root);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
         });
+        setContentView(scroll);
 
-        sbStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                tvStrength.setText(progress + "%");
-                prefs.edit().putFloat("strength", progress / 100f).apply();
-                applyIfActive();
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
-        });
+        // Başlık
+        TextView title = text("🌈 Renkli Hayat", 30, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        root.addView(title);
+        TextView sub = text("Ekrandaki renklerin üstüne simge ve numara koyar. Rengi göremesen bile şekilden ve numaradan hangi renk olduğunu anlarsın.", 14, MUTED);
+        sub.setPadding(0, px(6), 0, px(14));
+        root.addView(sub);
 
-        btnToggle.setOnClickListener(v -> toggleFilter());
-        setupLabels();
-        updateUI();
+        // Durum + ana düğme
+        statusText = text("", 16, TEXT);
+        statusText.setTypeface(Typeface.DEFAULT_BOLD);
+        mainButton = button("", ACCENT);
+        mainButton.setTextSize(18);
+        mainButton.setOnClickListener(v -> onMainButton());
+        LinearLayout statusCard = card();
+        statusCard.addView(statusText);
+        statusCard.addView(space(10));
+        statusCard.addView(mainButton, new LinearLayout.LayoutParams(-1, px(60)));
+        root.addView(statusCard);
+
+        root.addView(buildSetupCard());
+        root.addView(buildDemoCard());
+        root.addView(buildSettingsCard());
+        root.addView(buildLegendCard());
+        root.addView(buildExtraCard());
+
+        TextView foot = text("GPL v3 — İnsanlığa açık, ücretsiz. 🤲", 12, MUTED);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, px(16), 0, 0);
+        root.addView(foot);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        updateUI();
+        refresh();
     }
 
-    private void toggleFilter() {
-        if (!isAccessibilityServiceEnabled()) {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            return;
-        }
-        boolean newState = !prefs.getBoolean("filter_active", false);
-        prefs.edit().putBoolean("filter_active", newState).apply();
-        ColorCorrectionService service = ColorCorrectionService.getInstance();
-        if (service != null) {
-            if (newState) service.addOverlay();
-            else service.removeOverlay();
-        }
-        updateUI();
+    // ── Kartlar ─────────────────────────────────────────
+
+    private View buildSetupCard() {
+        LinearLayout c = card();
+        c.addView(header("KURULUM (bir kez yapılır)"));
+
+        c.addView(stepTitle("1) Kısıtlı ayarlara izin ver"));
+        c.addView(text("Xiaomi/Android, internetten indirilen uygulamaların erişilebilirlik iznini kilitler. "
+                + "Açılan sayfada sağ üstteki ⋮ (üç nokta) → \"Kısıtlı ayarlara izin ver\" seçeneğine dokun. "
+                + "(Bu seçenek yoksa bu adımı atla.)", 13, MUTED));
+        Button b1 = button("Uygulama bilgilerini aç", 0xFF2A2A3A);
+        b1.setOnClickListener(v -> openAppDetails());
+        c.addView(b1, btnLp());
+
+        c.addView(stepTitle("2) Erişilebilirlik iznini aç"));
+        c.addView(text("Açılan listede \"İndirilen uygulamalar\" → \"Renkli Hayat\" → aç. "
+                + "Ekranı görebilmesi için bu izin şart; hiçbir veri telefondan dışarı gönderilmez.", 13, MUTED));
+        stepAccessStatus = text("", 14, TEXT);
+        c.addView(stepAccessStatus);
+        Button b2 = button("Erişilebilirlik ayarlarını aç", 0xFF2A2A3A);
+        b2.setOnClickListener(v -> openAccessibility());
+        c.addView(b2, btnLp());
+
+        c.addView(stepTitle("3) Arka planda kapanmasın"));
+        c.addView(text("HyperOS pil tasarrufu uygulamayı kapatabilir. \"Kısıtlama yok\" seç ve "
+                + "\"Otomatik başlatma\"yı aç.", 13, MUTED));
+        stepBatteryStatus = text("", 14, TEXT);
+        c.addView(stepBatteryStatus);
+        Button b3 = button("Pil kısıtlamasını kaldır", 0xFF2A2A3A);
+        b3.setOnClickListener(v -> requestBattery());
+        c.addView(b3, btnLp());
+        Button b4 = button("Otomatik başlatma (Xiaomi)", 0xFF2A2A3A);
+        b4.setOnClickListener(v -> openAutostart());
+        c.addView(b4, btnLp());
+
+        c.addView(stepTitle("İpucu: Hızlı açma düğmesi"));
+        c.addView(text("Bildirim panelini aşağı çek → düzenle (kalem) → \"Renk Etiketleri\" düğmesini ekle. "
+                + "Böylece etiketleri her yerden tek dokunuşla açıp kapatırsın.", 13, MUTED));
+        return c;
     }
 
-    // ══════════════════════════════════════════
-    //  RENK ETİKETLERİ
-    // ══════════════════════════════════════════
-    private void setupLabels() {
-        btnLabels     = findViewById(R.id.btn_labels);
-        tvLabelStatus = findViewById(R.id.tv_label_status);
-        RadioGroup rgStyle = findViewById(R.id.rg_label_style);
-        SeekBar sbSize     = findViewById(R.id.sb_label_size);
-        TextView tvSize    = findViewById(R.id.tv_label_size);
+    private View buildDemoCard() {
+        LinearLayout c = card();
+        c.addView(header("DENEME — Etiketler açıkken bu kutuların üstünde simgeler çıkar"));
+        int[] colors = new int[ColorLabels.COUNT + 1];
+        System.arraycopy(ColorLabels.SAMPLES, 0, colors, 0, ColorLabels.COUNT);
+        colors[ColorLabels.COUNT] = 0xFF9E9E9E;
+        LinearLayout row = null;
+        for (int i = 0; i < colors.length; i++) {
+            if (i % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                c.addView(row, new LinearLayout.LayoutParams(-1, px(84)));
+            }
+            View box = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(colors[i]);
+            g.setCornerRadius(px(10));
+            box.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            lp.setMargins(px(3), px(3), px(3), px(3));
+            row.addView(box, lp);
+        }
+        return c;
+    }
 
-        String style = prefs.getString("label_style", ColorLabelOverlayView.STYLE_SHAPE_NUMBER);
-        if (ColorLabelOverlayView.STYLE_NUMBER.equals(style)) rgStyle.check(R.id.rb_style_number);
-        else if (ColorLabelOverlayView.STYLE_LETTER.equals(style)) rgStyle.check(R.id.rb_style_letter);
-        else rgStyle.check(R.id.rb_style_shape);
+    private View buildSettingsCard() {
+        LinearLayout c = card();
+        c.addView(header("ETİKET GÖRÜNÜMÜ"));
 
-        rgStyle.setOnCheckedChangeListener((g, id) -> {
-            String st = ColorLabelOverlayView.STYLE_SHAPE_NUMBER;
-            if (id == R.id.rb_style_number) st = ColorLabelOverlayView.STYLE_NUMBER;
-            else if (id == R.id.rb_style_letter) st = ColorLabelOverlayView.STYLE_LETTER;
-            prefs.edit().putString("label_style", st).apply();
-            ColorCorrectionService s = ColorCorrectionService.getInstance();
-            if (s != null) s.applyLabelSettings();
+        RadioGroup rg = new RadioGroup(this);
+        String[][] opts = {
+            { Prefs.STYLE_SHAPE_NUMBER, "Simge + Numara   (▲ 1)" },
+            { Prefs.STYLE_NUMBER, "Sadece Numara   (1)" },
+            { Prefs.STYLE_LETTER, "Harf Kodu   (KR, YŞ, MV…)" },
+        };
+        String cur = Prefs.style(this);
+        for (int i = 0; i < opts.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(1000 + i);
+            rb.setText(opts[i][1]);
+            rb.setTextColor(TEXT);
+            rb.setTextSize(15);
+            rb.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+            rb.setMinHeight(px(46));
+            rg.addView(rb);
+            if (opts[i][0].equals(cur)) rb.setChecked(true);
+        }
+        rg.setOnCheckedChangeListener((g, id) -> {
+            Prefs.setStyle(this, opts[id - 1000][0]);
+            for (BadgeView bv : legendBadges) bv.setStyle(Prefs.style(this));
+            LabelService s = LabelService.get();
+            if (s != null) s.applySettings();
         });
+        c.addView(rg);
 
-        // 0..100 → %50..%150
-        float size = prefs.getFloat("label_size", 1f);
-        sbSize.setProgress(Math.round((size - 0.5f) * 100));
-        tvSize.setText("Etiket boyutu: " + Math.round(size * 100) + "%");
-        sbSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
-                float v = 0.5f + p / 100f;
-                tvSize.setText("Etiket boyutu: " + Math.round(v * 100) + "%");
-                prefs.edit().putFloat("label_size", v).apply();
-                ColorCorrectionService s = ColorCorrectionService.getInstance();
-                if (s != null) s.applyLabelSettings();
+        TextView sizeLbl = text("", 14, MUTED);
+        sizeLbl.setPadding(0, px(10), 0, 0);
+        c.addView(sizeLbl);
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(100); // 0..100 → 0.6x .. 1.6x
+        sb.setProgress(Math.round((Prefs.size(this) - 0.6f) * 100));
+        sb.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        sb.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        sizeLbl.setText("Etiket boyutu: %" + Math.round(Prefs.size(this) * 100));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean u) {
+                float v = 0.6f + p / 100f;
+                sizeLbl.setText("Etiket boyutu: %" + Math.round(v * 100));
+                Prefs.setSize(MainActivity.this, v);
             }
             @Override public void onStartTrackingTouch(SeekBar s) {}
-            @Override public void onStopTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                LabelService svc = LabelService.get();
+                if (svc != null) svc.applySettings();
+            }
         });
-
-        buildLegend();
-        btnLabels.setOnClickListener(v -> toggleLabels());
+        c.addView(sb, new LinearLayout.LayoutParams(-1, px(44)));
+        return c;
     }
 
-    private void buildLegend() {
-        LinearLayout legend = findViewById(R.id.ll_legend);
-        legend.removeAllViews();
-        float d = getResources().getDisplayMetrics().density;
-        for (int i = 0; i < ColorLabels.NAMES.length; i++) {
+    private View buildLegendCard() {
+        LinearLayout c = card();
+        c.addView(header("RENK ANAHTARI"));
+        for (int i = 0; i < ColorLabels.COUNT; i++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+            row.setPadding(0, px(4), 0, px(4));
 
-            TextView swatch = new TextView(this);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(LEGEND_COLORS[i]);
-            bg.setCornerRadius(6 * d);
-            swatch.setBackground(bg);
-            row.addView(swatch, new LinearLayout.LayoutParams((int) (28 * d), (int) (28 * d)));
+            View sw = new View(this);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(ColorLabels.SAMPLES[i]);
+            g.setCornerRadius(px(6));
+            sw.setBackground(g);
+            row.addView(sw, new LinearLayout.LayoutParams(px(30), px(30)));
 
-            TextView badge = new TextView(this);
-            badge.setText(ColorLabels.SYMBOLS[i] + " " + ColorLabels.number(i));
-            badge.setTextColor(0xFF000000);
-            badge.setTextSize(15);
-            badge.setGravity(Gravity.CENTER);
-            GradientDrawable bb = new GradientDrawable();
-            bb.setColor(0xFFFFFFFF);
-            bb.setStroke((int) (1.5f * d), 0xFF000000);
-            bb.setCornerRadius(8 * d);
-            badge.setBackground(bb);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (56 * d), (int) (28 * d));
-            lp.leftMargin = (int) (10 * d);
-            row.addView(badge, lp);
+            BadgeView bv = new BadgeView(this, i);
+            bv.setStyle(Prefs.style(this));
+            legendBadges.add(bv);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(px(64), px(30));
+            blp.leftMargin = px(12);
+            row.addView(bv, blp);
 
-            TextView name = new TextView(this);
-            name.setText(ColorLabels.NAMES[i] + "  (" + ColorLabels.CODES[i] + ")");
-            name.setTextColor(0xFFE8E8F0);
-            name.setTextSize(14);
-            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            np.leftMargin = (int) (12 * d);
-            row.addView(name, np);
-
-            legend.addView(row);
+            TextView name = text(ColorLabels.NAMES[i], 16, TEXT);
+            name.setPadding(px(12), 0, 0, 0);
+            row.addView(name);
+            c.addView(row);
         }
+        return c;
     }
 
-    private void toggleLabels() {
-        if (!ColorCorrectionService.isLabelingSupported()) return;
-        if (!isAccessibilityServiceEnabled()) {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            return;
-        }
-        boolean newState = !prefs.getBoolean("labels_active", false);
-        prefs.edit().putBoolean("labels_active", newState).apply();
-        ColorCorrectionService service = ColorCorrectionService.getInstance();
-        if (service != null) {
-            if (newState) service.startLabels();
-            else service.stopLabels();
-        }
-        updateUI();
+    private View buildExtraCard() {
+        LinearLayout c = card();
+        c.addView(header("EK: EKRAN RENK DÜZELTME"));
+        c.addView(text("Android'in kendi \"Renk düzeltme\" filtresi tüm ekranın renklerini kaydırır. "
+                + "Etiketlerle birlikte kullanabilirsin.", 13, MUTED));
+        Button b = button("Renk düzeltme ayarını aç", 0xFF2A2A3A);
+        b.setOnClickListener(v -> openColorCorrection());
+        c.addView(b, btnLp());
+        return c;
     }
 
-    private void updateLabelUI(boolean serviceEnabled) {
-        if (btnLabels == null) return;
-        if (!ColorCorrectionService.isLabelingSupported()) {
-            btnLabels.setEnabled(false);
-            btnLabels.setText("Android 11+ gerekli");
-            tvLabelStatus.setText("Ekran geneli renk etiketleri Android 11 ve üstünde çalışır. Cihazın Android " + Build.VERSION.RELEASE + ".");
-            return;
-        }
-        boolean active = serviceEnabled && prefs.getBoolean("labels_active", false);
-        btnLabels.setText(!serviceEnabled ? "İzin Ver ve Etiketleri Aç"
-                : active ? "Renk Etiketlerini Kapat" : "Renk Etiketlerini Aç");
-    }
+    // ── Durum ───────────────────────────────────────────
 
-    private void applyIfActive() {
-        ColorCorrectionService service = ColorCorrectionService.getInstance();
-        if (service != null && prefs.getBoolean("filter_active", false)) {
-            service.applyCurrentSettings();
-        }
-    }
+    private void refresh() {
+        boolean svcOn = isServiceEnabled();
+        boolean showing = LabelService.isShowing();
+        stepAccessStatus.setText(svcOn ? "✅ İzin verildi" : "❌ Henüz açılmadı");
+        stepAccessStatus.setTextColor(svcOn ? OK : WARN);
+        boolean batt = isBatteryUnrestricted();
+        stepBatteryStatus.setText(batt ? "✅ Pil kısıtlaması yok" : "⚠️ Pil kısıtlaması var");
+        stepBatteryStatus.setTextColor(batt ? OK : WARN);
 
-    private void updateUI() {
-        boolean enabled = isAccessibilityServiceEnabled();
-        boolean active  = prefs.getBoolean("filter_active", false) && enabled;
-        if (!enabled) {
-            tvStatus.setText("⚠️ Erişilebilirlik izni gerekli");
-            tvStatus.setTextColor(0xFFF7A26A);
-            btnToggle.setText("İzin Ver ve Başlat");
-        } else if (active) {
-            tvStatus.setText("🟢 Filtre Aktif — Her uygulamada çalışıyor");
-            tvStatus.setTextColor(0xFF6AF7A2);
-            btnToggle.setText("Filtreyi Kapat");
+        if (!svcOn) {
+            statusText.setText("⚠️ Önce aşağıdaki kurulum adımlarını yap");
+            statusText.setTextColor(WARN);
+            mainButton.setText("Erişilebilirlik iznini aç");
+        } else if (showing) {
+            statusText.setText("🟢 Etiketler açık — her uygulamada çalışıyor");
+            statusText.setTextColor(OK);
+            mainButton.setText("Etiketleri kapat");
         } else {
-            tvStatus.setText("⭕ Filtre Kapalı");
-            tvStatus.setTextColor(0xFFE8E8F0);
-            btnToggle.setText("Filtreyi Aç");
+            statusText.setText("⭕ Etiketler kapalı");
+            statusText.setTextColor(TEXT);
+            mainButton.setText("Etiketleri aç");
         }
-        updateLabelUI(enabled);
     }
 
-    private boolean isAccessibilityServiceEnabled() {
+    private void onMainButton() {
+        LabelService s = LabelService.get();
+        if (s == null) { openAccessibility(); return; }
+        boolean on = !LabelService.isShowing();
+        Prefs.setActive(this, on);
+        if (on) s.startLabels(); else s.stopLabels();
+        refresh();
+    }
+
+    private boolean isServiceEnabled() {
+        if (LabelService.get() != null) return true;
         AccessibilityManager am = (AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
-        List<AccessibilityServiceInfo> services =
-            am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
-        for (AccessibilityServiceInfo s : services) {
-            if (s.getId().contains(getPackageName())) return true;
+        ComponentName me = new ComponentName(this, LabelService.class);
+        for (AccessibilityServiceInfo i : am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            ComponentName cn = ComponentName.unflattenFromString(i.getId());
+            if (me.equals(cn)) return true;
         }
         return false;
     }
 
-    private String getTypeFromCheckedId(int id) {
-        if (id == R.id.rb_protanopia)   return "protanopia";
-        if (id == R.id.rb_tritanopia)   return "tritanopia";
-        if (id == R.id.rb_monochromacy) return "monochromacy";
-        return "deuteranopia";
+    private boolean isBatteryUnrestricted() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
     }
 
-    private void loadSavedSettings() {
-        String type = prefs.getString("color_type", "deuteranopia");
-        switch (type) {
-            case "protanopia":   rgType.check(R.id.rb_protanopia); break;
-            case "tritanopia":   rgType.check(R.id.rb_tritanopia); break;
-            case "monochromacy": rgType.check(R.id.rb_monochromacy); break;
-            default:             rgType.check(R.id.rb_deuteranopia);
+    // ── Ayar sayfaları ──────────────────────────────────
+
+    private void openAppDetails() {
+        tryStart(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void openAccessibility() {
+        tryStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private void requestBattery() {
+        if (isBatteryUnrestricted()) { openAppDetails(); return; }
+        if (!tryStart(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName())))) {
+            openAppDetails();
         }
-        int strength = Math.round(prefs.getFloat("strength", 0.7f) * 100);
-        sbStrength.setProgress(strength);
-        tvStrength.setText(strength + "%");
+    }
+
+    private void openAutostart() {
+        Intent i = new Intent().setComponent(new ComponentName("com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity"));
+        if (!tryStart(i)) openAppDetails();
+    }
+
+    private void openColorCorrection() {
+        if (!tryStart(new Intent("com.android.settings.ACCESSIBILITY_COLOR_SPACE_SETTINGS"))) openAccessibility();
+    }
+
+    private boolean tryStart(Intent i) {
+        try {
+            startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    // ── Görünüm yardımcıları ────────────────────────────
+
+    private int px(float v) { return Math.round(v * dp); }
+
+    private LinearLayout vertical() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private LinearLayout card() {
+        LinearLayout l = vertical();
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(CARD);
+        g.setCornerRadius(px(18));
+        l.setBackground(g);
+        l.setPadding(px(16), px(16), px(16), px(16));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = px(14);
+        l.setLayoutParams(lp);
+        return l;
+    }
+
+    private TextView text(String s, float sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setLineSpacing(0, 1.15f);
+        return t;
+    }
+
+    private TextView header(String s) {
+        TextView t = text(s, 12, MUTED);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.06f);
+        t.setPadding(0, 0, 0, px(10));
+        return t;
+    }
+
+    private TextView stepTitle(String s) {
+        TextView t = text(s, 16, TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, px(12), 0, px(4));
+        return t;
+    }
+
+    private Button button(String s, int color) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFFFFFFF);
+        b.setTextSize(15);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(px(14));
+        b.setBackground(g);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams btnLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, px(50));
+        lp.topMargin = px(8);
+        return lp;
+    }
+
+    private View space(int h) {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, px(h)));
+        return v;
     }
 }
