@@ -73,12 +73,13 @@ public class LabelService extends AccessibilityService {
         wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         worker = Executors.newSingleThreadExecutor();
-        if (Prefs.isActive(this)) startLabels();
+        if (Prefs.isActive(this) && isSupported()) startLabels();
         refreshTile(this);
     }
 
     // ── Aç / kapat ─────────────────────────────────────────
 
+    @android.annotation.TargetApi(30)
     public void startLabels() {
         if (overlay != null || !isSupported()) return;
         try {
@@ -92,7 +93,7 @@ public class LabelService extends AccessibilityService {
                     | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                     | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            lp.layoutInDisplayCutoutMode = 3; // LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS (API 30)
             lp.setFitInsetsTypes(0);
             lp.setTitle("RenkliHayatEtiketler");
             wm.addView(overlay, lp);
@@ -135,6 +136,7 @@ public class LabelService extends AccessibilityService {
 
     // ── Tarama ─────────────────────────────────────────────
 
+    @android.annotation.TargetApi(30)
     private void requestScan() {
         if (overlay == null || scanning || !isSupported()) return;
         if (pm != null && !pm.isInteractive()) return; // ekran kapalı → pil harcama
@@ -162,6 +164,7 @@ public class LabelService extends AccessibilityService {
         }
     }
 
+    @android.annotation.TargetApi(30)
     private void onShot(ScreenshotResult result) {
         HardwareBuffer buffer = result.getHardwareBuffer();
         ColorSpace cs = result.getColorSpace();

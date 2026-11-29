@@ -8,7 +8,7 @@ Rengi ayırt edemesen bile, üstündeki şekilden ve numaradan hangi renk olduğ
 
 **[➡️ En son APK'yı indir](https://github.com/AmColorblind/Renkli_Hayat/releases/latest/download/RenkliHayat.apk)**
 
-Android 11 veya üstü gerekir.
+Ekran etiketleri için Android 11 veya üstü gerekir.
 
 ## 🏷️ Renk Anahtarı
 

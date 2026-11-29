@@ -50,9 +50,14 @@ public class MainActivity extends Activity {
         root.setPadding(px(18), px(18), px(18), px(32));
         scroll.addView(root);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
         });
         setContentView(scroll);
 
@@ -82,7 +87,10 @@ public class MainActivity extends Activity {
         root.addView(buildLegendCard());
         root.addView(buildExtraCard());
 
-        TextView foot = text("GPL v3 — İnsanlığa açık, ücretsiz. 🤲", 12, MUTED);
+        String ver = "";
+        try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        TextView foot = text("Sürüm " + ver + " · Android " + android.os.Build.VERSION.RELEASE
+                + "\nGPL v3 — İnsanlığa açık, ücretsiz. 🤲", 12, MUTED);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, px(16), 0, 0);
         root.addView(foot);
@@ -268,6 +276,14 @@ public class MainActivity extends Activity {
         stepBatteryStatus.setText(batt ? "✅ Pil kısıtlaması yok" : "⚠️ Pil kısıtlaması var");
         stepBatteryStatus.setTextColor(batt ? OK : WARN);
 
+        if (!LabelService.isSupported()) {
+            statusText.setText("⚠️ Ekran etiketleri Android 11 ve üstünde çalışır. Bu telefon: Android "
+                    + android.os.Build.VERSION.RELEASE);
+            statusText.setTextColor(WARN);
+            mainButton.setText("Desteklenmiyor");
+            mainButton.setEnabled(false);
+            return;
+        }
         if (!svcOn) {
             statusText.setText("⚠️ Önce aşağıdaki kurulum adımlarını yap");
             statusText.setTextColor(WARN);
