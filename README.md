@@ -22,6 +22,7 @@ Dünya genelinde **300 milyonun üzerinde** insan renk körlüğü yaşamaktadı
 - 📷 **Gerçek Zamanlı Kamera Filtresi** — LMS Daltonization algoritması ile bilimsel renk düzeltme
 - 🖼️ **Fotoğraf Düzeltme** — Galerindeki fotoğrafları düzeltilmiş olarak görme
 - 🔍 **Renk Tanımlama** — Kamerayı tut, rengin adını öğren (Türkçe)
+- 🏷️ **Renk Etiketleri** — Ekrandaki renklerin üstüne simge + numara yazılır (▲1 Kırmızı, ◆2 Turuncu, ★3 Sarı, ●4 Yeşil, ⬢5 Turkuaz, ■6 Mavi, ✚7 Mor, ♥8 Pembe, ▼9 Kahverengi). Android'de tüm ekranda (Android 11+), web'de kamera ve fotoğrafta çalışır. Sadece numara veya harf kodu (KR, YŞ…) seçeneği de var.
 - ⚙️ **Kişiselleştirme** — Filtre gücü kaydırıcısı, renk türü seçimi
 - 🌐 **Tarayıcıda Çalışır** — Kurulum gerektirmez
 

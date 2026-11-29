@@ -193,6 +193,112 @@
             android:backgroundTint="#7C6AF7"
             android:layout_marginBottom="16dp"/>
 
+        <!-- RENK ETİKETLERİ -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="RENK ETİKETLERİ — Renklerin üstüne simge ve numara"
+            android:textSize="11sp"
+            android:textColor="#6B6B80"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="12dp"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#111118"
+            android:padding="16dp"
+            android:orientation="vertical"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/tv_label_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Ekrandaki her renk bölgesine o rengin simgesi ve numarası yazılır. Renk göremesen bile şekil ve numaradan rengi anlarsın."
+                android:textColor="#E8E8F0"
+                android:textSize="14sp"
+                android:layout_marginBottom="12dp"/>
+
+            <RadioGroup
+                android:id="@+id/rg_label_style"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp">
+
+                <RadioButton
+                    android:id="@+id/rb_style_shape"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Simge + Numara  (▲1  ●4)"
+                    android:textColor="#E8E8F0"
+                    android:buttonTint="#7C6AF7"
+                    android:checked="true"
+                    android:textSize="14sp"/>
+
+                <RadioButton
+                    android:id="@+id/rb_style_number"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Sadece Numara  (1  4)"
+                    android:textColor="#E8E8F0"
+                    android:buttonTint="#7C6AF7"
+                    android:textSize="14sp"/>
+
+                <RadioButton
+                    android:id="@+id/rb_style_letter"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Harf Kodu  (KR  YŞ)"
+                    android:textColor="#E8E8F0"
+                    android:buttonTint="#7C6AF7"
+                    android:textSize="14sp"/>
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/tv_label_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Etiket boyutu: 100%"
+                android:textColor="#6B6B80"
+                android:textSize="13sp"/>
+
+            <SeekBar
+                android:id="@+id/sb_label_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="100"
+                android:progress="50"
+                android:progressTint="#7C6AF7"
+                android:thumbTint="#7C6AF7"
+                android:layout_marginBottom="12dp"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="RENK ANAHTARI"
+                android:textSize="11sp"
+                android:textColor="#6B6B80"
+                android:layout_marginBottom="8dp"/>
+
+            <LinearLayout
+                android:id="@+id/ll_legend"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"/>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_labels"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:text="Renk Etiketlerini Aç"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:backgroundTint="#2E7D6A"
+            android:layout_marginBottom="16dp"/>
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

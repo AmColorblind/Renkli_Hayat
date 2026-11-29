@@ -396,6 +396,27 @@
     color: white;
   }
 
+  /* ── RENK ETİKETLERİ ── */
+  .legend-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 14px 20px 20px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .legend-swatch { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; }
+  .legend-badge {
+    background: #fff; color: #000; border: 1.5px solid #000; border-radius: 8px;
+    font-weight: 700; font-size: 13px; padding: 1px 6px; min-width: 40px; text-align: center;
+  }
+  #cam-legend {
+    position: absolute; top: 72px; left: 12px; right: 12px;
+    display: none; flex-wrap: wrap; gap: 4px 10px; justify-content: center;
+    background: rgba(0,0,0,0.55); border-radius: 12px; padding: 6px 10px;
+    font-size: 11px; color: #fff; pointer-events: none;
+  }
+  #cam-legend span { white-space: nowrap; }
+
   /* ── SCREEN: PHOTO ── */
   #screen-photo {
     display: none;
@@ -677,6 +698,9 @@
     </svg>
   </div>
 
+  <!-- Renk etiketi anahtarı -->
+  <div id="cam-legend"></div>
+
   <!-- Color name popup -->
   <div id="color-name-box">
     <div id="color-swatch"></div>
@@ -691,6 +715,7 @@
     <div class="cam-tabs">
       <button class="cam-tab active" id="tab-filter" onclick="setTab('filter')">🔮 Filtre</button>
       <button class="cam-tab" id="tab-identify" onclick="setTab('identify')">🔍 Renk Bul</button>
+      <button class="cam-tab" id="tab-labels" onclick="toggleCamLabels()" aria-pressed="false">🏷️ Etiketle</button>
     </div>
 
     <div class="filter-toggle">
@@ -739,6 +764,16 @@
           <span class="slider"></span>
         </label>
       </div>
+      <div class="filter-toggle" style="background: var(--surface2);">
+        <div>
+          <div class="toggle-label">🏷️ Renk Etiketleri</div>
+          <div class="toggle-sub">Renklerin üstüne simge + numara</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="photo-labels-toggle" onchange="applyPhotoFilter()">
+          <span class="slider"></span>
+        </label>
+      </div>
       <div class="strength-row">
         <span class="strength-label">Güç</span>
         <input type="range" id="photo-strength" min="0" max="100" value="70" oninput="applyPhotoFilter()">
@@ -780,6 +815,25 @@
         </div>
         <div style="color: var(--success); font-size:13px;">✓ Aktif</div>
       </div>
+    </div>
+
+    <div class="setting-group">
+      <div class="setting-group-title">Renk Etiketleri</div>
+      <p class="setting-row-sub" style="padding: 8px 20px 0;">Renkleri göremesen bile üstündeki şekil ve numaradan hangi renk olduğunu anlarsın.</p>
+      <div class="type-chips" style="padding-top:12px;">
+        <button class="type-chip label-style-chip active" id="lstyle-shape_number" onclick="setLabelStyle('shape_number')">▲1<br><small>Simge + Numara</small></button>
+        <button class="type-chip label-style-chip" id="lstyle-number" onclick="setLabelStyle('number')">1<br><small>Sadece Numara</small></button>
+        <button class="type-chip label-style-chip" id="lstyle-letter" onclick="setLabelStyle('letter')">KR<br><small>Harf Kodu</small></button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-row-label">Etiket Boyutu</div>
+          <div class="setting-row-sub" id="label-size-val">100%</div>
+        </div>
+        <input type="range" id="label-size" min="50" max="150" value="100" style="width:120px" oninput="setLabelSize(this.value)">
+      </div>
+      <div class="setting-group-title">Renk Anahtarı</div>
+      <div class="legend-grid" id="settings-legend"></div>
     </div>
 
     <div class="setting-group" style="margin-bottom:80px;">
@@ -830,6 +884,11 @@ const state = {
   animFrame: null,
   photoImg: null,
   identifyMode: false,
+  labelsOn: false,
+  labelStyle: 'shape_number',
+  labelSize: 1,
+  camLabels: [],
+  lastLabelScan: 0,
 };
 
 const typeNames = {
@@ -999,7 +1058,7 @@ async function startCamera() {
       const canvas = document.getElementById('canvas-output');
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      if (state.filterOn) {
+      if (state.filterOn || state.labelsOn) {
         video.style.display = 'none';
         canvas.style.display = 'block';
         renderLoop();
@@ -1027,17 +1086,25 @@ function renderLoop() {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
   function frame() {
-    if (!state.filterOn || !state.stream) {
+    if ((!state.filterOn && !state.labelsOn) || !state.stream) {
       state.animFrame = null;
       return;
     }
     if (video.readyState >= 2) {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      if (state.filterOn) {
-        const mat = corrections[state.type];
+      if (state.filterOn || state.labelsOn) {
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        processPixels(imageData.data, mat, state.strength);
-        ctx.putImageData(imageData, 0, 0);
+        // Etiketler GERÇEK renge göre (düzeltme öncesi) hesaplanır
+        const now = performance.now();
+        if (state.labelsOn && now - state.lastLabelScan > 250) {
+          state.lastLabelScan = now;
+          state.camLabels = computeLabels(imageData.data, canvas.width, canvas.height, 60 * cssToCanvasPx(canvas));
+        }
+        if (state.filterOn) {
+          processPixels(imageData.data, corrections[state.type], state.strength);
+          ctx.putImageData(imageData, 0, 0);
+        }
+        if (state.labelsOn) drawLabels(ctx, state.camLabels, 12 * cssToCanvasPx(canvas));
       }
     }
     state.animFrame = requestAnimationFrame(frame);
@@ -1047,9 +1114,13 @@ function renderLoop() {
 
 function toggleFilter() {
   state.filterOn = document.getElementById('filter-toggle').checked;
+  updateCanvasVisibility();
+}
+
+function updateCanvasVisibility() {
   const video = document.getElementById('video');
   const canvas = document.getElementById('canvas-output');
-  if (state.filterOn) {
+  if (state.filterOn || state.labelsOn) {
     video.style.display = 'none';
     canvas.style.display = 'block';
     if (!state.animFrame) renderLoop();
@@ -1085,7 +1156,7 @@ async function switchCamera() {
 
 function setTab(tab) {
   state.currentTab = tab;
-  document.querySelectorAll('.cam-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.cam-tab').forEach(t => { if (t.id !== 'tab-labels') t.classList.remove('active'); });
   document.getElementById('tab-' + tab).classList.add('active');
   const identifyBtn = document.getElementById('color-identify-btn');
   identifyBtn.style.display = tab === 'identify' ? 'flex' : 'none';
@@ -1214,11 +1285,202 @@ function applyPhotoFilter() {
   const strength = document.getElementById('photo-strength').value / 100;
   document.getElementById('photo-strength-val').textContent = Math.round(strength * 100) + '%';
 
+  const labelsOn = document.getElementById('photo-labels-toggle').checked;
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const labels = labelsOn
+    ? computeLabels(imageData.data, canvas.width, canvas.height, 52 * cssToCanvasPx(canvas))
+    : [];
   if (filterOn) {
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     processPixels(imageData.data, corrections[state.type], strength);
     ctx.putImageData(imageData, 0, 0);
   }
+  if (labelsOn) drawLabels(ctx, labels, 11 * cssToCanvasPx(canvas));
+}
+
+// ══════════════════════════════════════════
+//  RENK ETİKETLERİ (simge + numara)
+//  Her ana renge sabit bir şekil ve numara verilir.
+// ══════════════════════════════════════════
+const COLOR_LABELS = [
+  { name: 'Kırmızı',    code: 'KR', sym: '▲', shape: 'triangle',     sample: '#e53935' },
+  { name: 'Turuncu',    code: 'TR', sym: '◆', shape: 'diamond',      sample: '#fb8c00' },
+  { name: 'Sarı',       code: 'SR', sym: '★', shape: 'star',         sample: '#fdd835' },
+  { name: 'Yeşil',      code: 'YŞ', sym: '●', shape: 'circle',       sample: '#43a047' },
+  { name: 'Turkuaz',    code: 'TK', sym: '⬢', shape: 'hexagon',      sample: '#00acc1' },
+  { name: 'Mavi',       code: 'MV', sym: '■', shape: 'square',       sample: '#1e88e5' },
+  { name: 'Mor',        code: 'MR', sym: '✚', shape: 'cross',        sample: '#8e24aa' },
+  { name: 'Pembe',      code: 'PM', sym: '♥', shape: 'heart',        sample: '#ec407a' },
+  { name: 'Kahverengi', code: 'KH', sym: '▼', shape: 'triangleDown', sample: '#6d4c41' },
+];
+
+/** RGB → etiket indeksi (0–8) veya -1 (gri/siyah/beyaz, etiketlenmez). */
+function classifyLabel(r, g, b) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const v = max / 255;
+  const s = max === 0 ? 0 : (max - min) / max;
+  if (v < 0.18 || s < 0.28) return -1;
+  const h = rgbToHue(r, g, b);
+  if (h >= 10 && h < 45 && v < 0.62) return 8;   // kahverengi
+  if (h < 12 || h >= 345) return 0;
+  if (h < 40)  return 1;
+  if (h < 68)  return 2;
+  if (h < 160) return 3;
+  if (h < 195) return 4;
+  if (h < 255) return 5;
+  if (h < 290) return 6;
+  return 7;
+}
+
+/** Görüntüyü hücrelere böler; tek renkli ve belirgin hücrelere etiket koyar. */
+function computeLabels(data, w, h, cellPx) {
+  const cols = Math.max(1, Math.floor(w / cellPx));
+  const rows = Math.max(1, Math.floor(h / cellPx));
+  const cw = w / cols, ch = h / rows;
+  const fy = [0.15, 0.3, 0.5, 0.7, 0.85], fx = [0.15, 0.3, 0.5, 0.7, 0.85];
+  const total = fx.length * fy.length;
+  const grid = [];
+  for (let r = 0; r < rows; r++) {
+    grid.push([]);
+    for (let c = 0; c < cols; c++) {
+      const counts = new Array(COLOR_LABELS.length).fill(0);
+      for (const yy of fy) {
+        const y = Math.min(h - 1, Math.floor((r + yy) * ch));
+        for (const xx of fx) {
+          const x = Math.min(w - 1, Math.floor((c + xx) * cw));
+          const i = (y * w + x) * 4;
+          const l = classifyLabel(data[i], data[i + 1], data[i + 2]);
+          if (l >= 0) counts[l]++;
+        }
+      }
+      let best = -1, bc = 0;
+      counts.forEach((n, i) => { if (n > bc) { bc = n; best = i; } });
+      grid[r].push(bc >= total * 0.7 ? best : -1);
+    }
+  }
+  const out = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const l = grid[r][c];
+      if (l < 0) continue;
+      const same = (c > 0 && grid[r][c - 1] === l) || (r > 0 && grid[r - 1][c] === l);
+      if (same && !(r % 3 === 0 && c % 3 === 0)) continue;   // büyük alanlarda seyrelt
+      out.push({ x: (c + 0.5) * cw, y: (r + 0.5) * ch, l });
+    }
+  }
+  return out;
+}
+
+/** Ekrandaki 1 CSS pikselinin canvas pikseli karşılığı (object-fit: cover dahil). */
+function cssToCanvasPx(canvas) {
+  const cw = canvas.clientWidth || canvas.width, chh = canvas.clientHeight || canvas.height;
+  const scale = Math.max(cw / canvas.width, chh / canvas.height) || 1;
+  return 1 / scale;
+}
+
+function shapePath(ctx, shape, cx, cy, s) {
+  ctx.beginPath();
+  const poly = pts => { pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+  switch (shape) {
+    case 'triangle':     poly([[cx, cy - s], [cx + s, cy + s * 0.8], [cx - s, cy + s * 0.8]]); break;
+    case 'triangleDown': poly([[cx, cy + s], [cx + s, cy - s * 0.8], [cx - s, cy - s * 0.8]]); break;
+    case 'diamond':      poly([[cx, cy - s], [cx + s * 0.8, cy], [cx, cy + s], [cx - s * 0.8, cy]]); break;
+    case 'square':       ctx.rect(cx - s * 0.8, cy - s * 0.8, s * 1.6, s * 1.6); break;
+    case 'circle':       ctx.arc(cx, cy, s * 0.85, 0, Math.PI * 2); break;
+    case 'hexagon':      poly([...Array(6)].map((_, i) => [cx + s * Math.cos(i * Math.PI / 3), cy + s * Math.sin(i * Math.PI / 3)])); break;
+    case 'star':         poly([...Array(10)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? s * 0.45 : s; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; })); break;
+    case 'cross': { const t = s * 0.33; ctx.rect(cx - t, cy - s, 2 * t, 2 * s); ctx.rect(cx - s, cy - t, 2 * s, 2 * t); break; }
+    case 'heart':
+      ctx.moveTo(cx, cy + s * 0.9);
+      ctx.bezierCurveTo(cx - s * 1.5, cy - s * 0.1, cx - s * 0.6, cy - s * 1.2, cx, cy - s * 0.4);
+      ctx.bezierCurveTo(cx + s * 0.6, cy - s * 1.2, cx + s * 1.5, cy - s * 0.1, cx, cy + s * 0.9);
+      ctx.closePath();
+      break;
+  }
+  ctx.fill('nonzero');
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawLabels(ctx, labels, baseR) {
+  const r = baseR * state.labelSize;
+  ctx.save();
+  ctx.lineWidth = Math.max(1, r * 0.13);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { x, y, l } of labels) {
+    const info = COLOR_LABELS[l];
+    const num = String(l + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.strokeStyle = '#000';
+    if (state.labelStyle === 'number') {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.font = `700 ${r * 1.2}px Inter, sans-serif`;
+      ctx.fillText(num, x, y + r * 0.05);
+    } else if (state.labelStyle === 'letter') {
+      ctx.font = `700 ${r * 0.95}px Inter, sans-serif`;
+      const w = Math.max(ctx.measureText(info.code).width + r * 0.8, r * 2);
+      roundRect(ctx, x - w / 2, y - r * 0.8, w, r * 1.6, r * 0.4);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.fillText(info.code, x, y + r * 0.05);
+    } else {
+      roundRect(ctx, x - r * 1.9, y - r, r * 3.8, r * 2, r * 0.45);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#000';
+      shapePath(ctx, info.shape, x - r * 0.85, y, r * 0.68);
+      ctx.font = `700 ${r * 1.15}px Inter, sans-serif`;
+      ctx.fillText(num, x + r * 0.9, y + r * 0.05);
+    }
+  }
+  ctx.restore();
+}
+
+function toggleCamLabels() {
+  state.labelsOn = !state.labelsOn;
+  state.camLabels = [];
+  const btn = document.getElementById('tab-labels');
+  btn.classList.toggle('active', state.labelsOn);
+  btn.setAttribute('aria-pressed', String(state.labelsOn));
+  document.getElementById('cam-legend').style.display = state.labelsOn ? 'flex' : 'none';
+  updateCanvasVisibility();
+}
+
+function setLabelStyle(style) {
+  state.labelStyle = style;
+  document.querySelectorAll('.label-style-chip').forEach(c => c.classList.remove('active'));
+  document.getElementById('lstyle-' + style).classList.add('active');
+  renderLegends();
+  applyPhotoFilter();
+}
+
+function setLabelSize(val) {
+  state.labelSize = val / 100;
+  document.getElementById('label-size-val').textContent = val + '%';
+  applyPhotoFilter();
+}
+
+function badgeText(info, i) {
+  if (state.labelStyle === 'number') return String(i + 1);
+  if (state.labelStyle === 'letter') return info.code;
+  return info.sym + ' ' + (i + 1);
+}
+
+function renderLegends() {
+  document.getElementById('settings-legend').innerHTML = COLOR_LABELS.map((c, i) =>
+    `<div class="legend-item"><span class="legend-swatch" style="background:${c.sample}"></span>` +
+    `<span class="legend-badge">${badgeText(c, i)}</span><span>${c.name}</span></div>`).join('');
+  document.getElementById('cam-legend').innerHTML = COLOR_LABELS.map((c, i) =>
+    `<span><b>${badgeText(c, i)}</b> ${c.name}</span>`).join('');
 }
 
 // ══════════════════════════════════════════
@@ -1226,6 +1488,7 @@ function applyPhotoFilter() {
 // ══════════════════════════════════════════
 document.getElementById('color-identify-btn').style.display = 'none';
 updateTypeUI();
+renderLegends();
 </script>
 </body>
 </html>
