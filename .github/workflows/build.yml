@@ -30,6 +30,12 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/RenkliHayat.apk
 
+      - name: APK doğrula
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose --print-certs out/RenkliHayat.apk
+          $BT/aapt2 dump badging out/RenkliHayat.apk | head -20
+
       - uses: actions/upload-artifact@v4
         with:
           name: RenkliHayat
